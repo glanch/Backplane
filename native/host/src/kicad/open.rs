@@ -24,7 +24,12 @@ pub fn launch(bin: &Path, file: &str) -> Result<(), String> {
     let mut _permit = super::geomguard::begin_launch();
     super::geomguard::fence_deferred(&mut _permit);
     let mut c = crate::proc::std_cmd(crate::proc::Kind::Local, bin);
-    c.arg(file).current_dir(Path::new(file).parent().unwrap_or(Path::new("/"))).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    c.arg(file).current_dir(Path::new(file).parent().unwrap_or(Path::new("/"))).stdin(Stdio::null());
+    // its output in kicad-open.log beside the temp dir's files (why a KiCad that opens and closes at once did): never a pipe the hub must read
+    match std::fs::OpenOptions::new().create(true).append(true).open(std::env::temp_dir().join("backplane-kicad-open.log")).and_then(|f| Ok((f.try_clone()?, f))) {
+        Ok((o, e)) => { c.stdout(Stdio::from(o)).stderr(Stdio::from(e)); }
+        Err(_) => { c.stdout(Stdio::null()).stderr(Stdio::null()); }
+    }
     crate::plat::proc::own_group(&mut c);
     let mut child = c.spawn().map_err(|e| format!("could not start {}: {e}", bin.display()))?;
     drop(_permit);

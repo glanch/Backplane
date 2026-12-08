@@ -3458,8 +3458,13 @@ mod tests {
     }
 }
 
+/// A native Wayland client (gpui takes Wayland whenever `WAYLAND_DISPLAY` is set) has no X11 window to put KiCad's frame in
+/// (native_child.rs reparents X11 windows), so there the viewer offers Open in KiCad (KiCad's own window) instead of the pane. Pure.
+pub fn no_embed_session(wayland: Option<&str>) -> bool { cfg!(target_os = "linux") && wayland.is_some_and(|v| !v.is_empty()) }
+
 /// Whether this window can hold the thread's KiCad: the hub is on this machine (the editor runs beside it) and the thread is not another machine's.
 pub fn local(hub_addr: Option<&str>, thread: &Value) -> bool {
+    if no_embed_session(std::env::var("WAYLAND_DISPLAY").ok().as_deref()) { return false }
     if thread["mark"]["name"].as_str().map_or(false, |m| !m.is_empty()) { return false }
     match hub_addr.map(|a| a.rsplit_once(':').map_or(a, |(h, _)| h)) { Some(h) => h.is_empty() || matches!(h, "127.0.0.1" | "localhost" | "[::1]"), None => true }
 }
