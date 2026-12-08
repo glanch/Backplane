@@ -149,22 +149,21 @@ pub fn cache_base() -> Option<std::path::PathBuf> {
     x.or_else(|| user_home().map(|h| h.join(".cache")))
 }
 
-/// Why this window cannot open on Linux's displays, when it cannot: it draws through X11 only (gpui's `x11` feature), so a Wayland session without Xwayland
-/// (`WAYLAND_DISPLAY` and no `DISPLAY`) is said plainly instead of gpui's panic ("neither DISPLAY nor WAYLAND_DISPLAY is set").
+/// Why this window cannot open on Linux's displays, when it cannot: gpui's `x11` and `wayland` features are both built in, and it takes Wayland when
+/// `WAYLAND_DISPLAY` is set, else X11 (`DISPLAY`). With neither it panics ("neither DISPLAY nor WAYLAND_DISPLAY is set"); this says it plainly instead.
 pub fn display_problem(display: Option<&str>, wayland: Option<&str>) -> Option<String> {
-    if !cfg!(target_os = "linux") || display.map_or(false, |d| !d.is_empty()) { return None }
-    Some(match wayland.filter(|w| !w.is_empty()) {
-        /* i18n-ok: Windows ACL and stderr before the window opens */ Some(w) => format!("Backplane's window draws through X11 and this Wayland session ({w}) has no X server: DISPLAY is not set. Enable Xwayland (most compositors start it on demand; sway: `xwayland enable`) and start Backplane from the session, or set DISPLAY."),
-        /* i18n-ok: Windows ACL and stderr before the window opens */ None => "No display: neither DISPLAY nor WAYLAND_DISPLAY is set. Start Backplane from a desktop session (an X server or Xwayland).".into(),
-    })
+    let set = |v: Option<&str>| v.map_or(false, |v| !v.is_empty());
+    if !cfg!(target_os = "linux") || set(display) || set(wayland) { return None }
+    /* i18n-ok: stderr before the window opens */ Some("No display: neither WAYLAND_DISPLAY nor DISPLAY is set. Start Backplane from a desktop session (Wayland, or an X server or Xwayland).".into())
 }
 #[cfg(test)]
 mod display_tests {
-    #[test] fn a_wayland_session_without_xwayland_is_said_not_panicked() {
+    #[test] fn a_session_without_any_display_is_said_not_panicked() {
         if !cfg!(target_os = "linux") { return }
         assert_eq!(super::display_problem(Some(":0"), Some("wayland-1")), None);
-        assert!(super::display_problem(None, Some("wayland-1")).unwrap().contains("Xwayland"));
+        assert_eq!(super::display_problem(None, Some("wayland-1")), None);
         assert!(super::display_problem(Some(""), None).unwrap().contains("No display"));
+        assert!(super::display_problem(None, Some("")).unwrap().contains("No display"));
     }
 }
 
